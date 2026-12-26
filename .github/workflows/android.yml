@@ -23,11 +23,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
 
-      - name: Create Android debug keystore
-        run: |
-          keytool -genkeypair -v -keystore "$RUNNER_TEMP/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug, OU=Development, O=Android, L=NA, S=NA, C=IN"
-
-      - name: Configure Godot Android paths
+      - name: Configure Godot Android SDK and Java
         run: |
           mkdir -p ~/.config/godot
           cat > ~/.config/godot/editor_settings-4.tres <<EOF
@@ -36,9 +32,6 @@ jobs:
           [resource]
           export/android/android_sdk_path = "/usr/local/lib/android/sdk"
           export/android/java_sdk_path = "$JAVA_HOME"
-          export/android/debug_keystore = "$RUNNER_TEMP/debug.keystore"
-          export/android/debug_keystore_user = "androiddebugkey"
-          export/android/debug_keystore_pass = "android"
           EOF
 
       - name: Export Android APK
@@ -49,8 +42,12 @@ jobs:
           relative_project_path: ./
           presets_to_export: Android
           use_preset_export_path: true
+          export_debug: true
           cache: true
           verbose: true
+
+      - name: Verify APK
+        run: test -s build/BEN-10-ORIGINALS-debug.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
