@@ -8,21 +8,22 @@ const LEVELS := [
     "Forever Knights Base", "Vilgax Spaceship", "Final Showdown",
     "Welcome to the Future", "The Ultimate Team-Up"
 ]
-const BOSSES := ["Forest Mutant Alpha", "Street Gang Leader", "Dr. Animo", "Sewer Mutant Brute", "Zombozo", "Circus Freaks Leader", "Hex", "Charmcaster", "SixSix", "Kraab", "Kevin 11", "Null Void Warden", "Forever Knight Commander", "Vilgax's Champion", "Vilgax", "Future Vilgax", "Vilgax & Dr. Animo"]
+const BOSSES := ["Mutant Alpha", "Gang Leader", "Dr. Animo", "Sewer Brute", "Zombozo", "Freak Leader", "Hex", "Charmcaster", "SixSix", "Kraab", "Kevin 11", "Void Warden", "Knight Commander", "Vilgax Champion", "Vilgax", "Future Vilgax", "Vilgax & Dr. Animo"]
 const WAVES := [
     ["Wild creatures", "Mutant wolves", "Forest brute"], ["Street punks", "Gang bruisers", "Gang enforcers"],
     ["Animo frogs", "Mutant bats", "Lab mutants"], ["Sewer crawlers", "Toxic slimes", "Mutant brute"],
-    ["Carnival clowns", "Acrobats", "Zombozo's crew"], ["Circus freaks", "Strongmen", "Fire jugglers"],
-    ["Castle guards", "Hex's minions", "Enchanted armor"], ["Spell wisps", "Stone guardians", "Charmcaster's constructs"],
-    ["Highway raiders", "Drone scouts", "Bounty hunters"], ["Kraab's drones", "Alien scouts", "Combat bots"],
+    ["Carnival clowns", "Acrobats", "Zombozo crew"], ["Circus freaks", "Strongmen", "Fire jugglers"],
+    ["Castle guards", "Hex minions", "Enchanted armor"], ["Spell wisps", "Stone guardians", "Magic constructs"],
+    ["Highway raiders", "Drone scouts", "Bounty hunters"], ["Kraab drones", "Alien scouts", "Combat bots"],
     ["Mutated thugs", "Energy mutants", "Kevin's minions"], ["Null Void beasts", "Phase crawlers", "Void stalkers"],
     ["Knight recruits", "Armored guards", "Elite knights"], ["Vilgaxian soldiers", "War drones", "Elite guards"],
     ["Vilgaxian soldiers", "Heavy bots", "War commander"], ["Future drones", "Mutant invaders", "Vilgaxian elites"],
     ["Animo mutants", "Vilgaxian soldiers", "Future war machines"]
 ]
-
 const TRANSFORM_DURATION := 720.0
 const OMNITRIX_COOLDOWN := 7.5
+const WORLD_WIDTH := 2400.0
+
 var mode := "menu"
 var current_level := 0
 var unlocked_level := 0
@@ -30,17 +31,33 @@ var player_hp := 5
 var enemy_hp := 4
 var enemy_max_hp := 4
 var enemy_x := 690.0
+var enemy_y := 418.0
+var enemy_speed := 42.0
+var enemy_attack_clock := 0.0
+var enemy_attack_gap := 2.0
+var enemy_flash := 0.0
 var enemy_wave := 0
 var boss_active := false
 var transform_left := 0.0
 var recharge_left := 0.0
 var alien_active := false
-var unlocked_aliens: Array[int] = [1, 2]
+var unlocked_aliens: Array[int] = [1, 2, 3, 4]
 var selected_alien := 1
 var score := 0
+var camera_offset := 0.0
+var level_time := 0.0
+var attack_cooldown := 0.0
+var invulnerable_left := 0.0
 var message := "PRESS ENTER TO START"
 var player: CharacterBody2D
 var save_data: Dictionary = {}
+var touch_left := false
+var touch_right := false
+var touch_jump := false
+var touch_attack := false
+var touch_transform := false
+var touch_select := false
+var touch_pause := false
 
 func _ready() -> void:
     player = $Player
@@ -49,7 +66,7 @@ func _ready() -> void:
     queue_redraw()
 
 func _bind_keys() -> void:
-    var binds := {"move_left":[KEY_A,KEY_LEFT], "move_right":[KEY_D,KEY_RIGHT], "jump":[KEY_SPACE,KEY_W,KEY_UP], "attack":[KEY_J,KEY_Z], "transform":[KEY_K,KEY_X], "select_alien":[KEY_L,KEY_C], "pause":[KEY_ESCAPE,KEY_P], "confirm":[KEY_ENTER]}
+    var binds := {"move_left":[KEY_A,KEY_LEFT], "move_right":[KEY_D,KEY_RIGHT], "jump":[KEY_SPACE,KEY_W,KEY_UP], "attack":[KEY_J,KEY_Z], "transform":[KEY_K,KEY_X], "select_alien":[KEY_L,KEY_C], "pause":[KEY_ESCAPE,KEY_P], "confirm":[KEY_ENTER,KEY_KP_ENTER]}
     for action in binds:
         if not InputMap.has_action(action): InputMap.add_action(action)
         for code in binds[action]:
@@ -59,6 +76,10 @@ func _bind_keys() -> void:
 
 func _process(delta: float) -> void:
     if mode == "game":
+        level_time += delta
+        attack_cooldown = maxf(0.0, attack_cooldown - delta)
+        invulnerable_left = maxf(0.0, invulnerable_left - delta)
+        enemy_flash = maxf(0.0, enemy_flash - delta)
         if alien_active:
             transform_left = maxf(0.0, transform_left - delta)
             if transform_left <= 0.0:
@@ -68,28 +89,47 @@ func _process(delta: float) -> void:
                 message = "OMNITRIX RECHARGING"
         elif recharge_left > 0.0:
             recharge_left = maxf(0.0, recharge_left - delta)
-        if enemy_hp > 0:
-            enemy_x += signf(player.position.x - enemy_x) * 35.0 * delta
-        if Input.is_action_just_pressed("pause"):
-            mode = "pause"
+        _update_enemy(delta)
         if enemy_hp <= 0:
             if enemy_wave < 3:
                 enemy_wave += 1
                 _spawn_wave()
             else:
                 _complete_level()
+        if Input.is_action_just_pressed("pause") or touch_pause:
+            mode = "pause"
+            touch_pause = false
     elif mode == "menu" and Input.is_action_just_pressed("confirm"):
         start_new_game()
     elif mode == "pause" and Input.is_action_just_pressed("confirm"):
         mode = "game"
+    elif mode == "game_over" and Input.is_action_just_pressed("confirm"):
+        start_new_game()
     queue_redraw()
+
+func _update_enemy(delta: float) -> void:
+    if enemy_hp <= 0: return
+    var distance := player.position.x - enemy_x
+    if absf(distance) > 75.0:
+        enemy_x += signf(distance) * enemy_speed * delta
+    enemy_attack_clock += delta
+    if absf(distance) < (125.0 if boss_active else 95.0) and enemy_attack_clock >= enemy_attack_gap:
+        enemy_attack_clock = 0.0
+        if invulnerable_left <= 0.0:
+            player_hp -= 1
+            invulnerable_left = 0.9
+            message = "HIT! WATCH YOUR HEALTH"
+            if player_hp <= 0:
+                player_hp = 0
+                mode = "game_over"
+                message = "BEN DOWN — PRESS ENTER TO RESTART"
 
 func start_new_game() -> void:
     current_level = 0
     unlocked_level = 0
     score = 0
     player_hp = 5
-    unlocked_aliens = [1, 2]
+    unlocked_aliens = [1, 2, 3, 4]
     selected_alien = 1
     alien_active = false
     transform_left = 0.0
@@ -99,25 +139,29 @@ func start_new_game() -> void:
 func continue_game() -> void:
     if save_data.is_empty():
         start_new_game()
-    else:
-        _start_level(current_level)
-        player.position = Vector2(float(save_data.get("player_x", 120)), float(save_data.get("player_y", 420)))
-        player_hp = int(save_data.get("player_hp", 5))
-        selected_alien = int(save_data.get("selected_alien", 1))
-        unlocked_aliens = save_data.get("unlocked_aliens", [1, 2])
-        alien_active = bool(save_data.get("alien_active", false))
-        transform_left = float(save_data.get("transform_left", 0.0))
-        recharge_left = float(save_data.get("recharge_left", 0.0))
-        player.alien_index = selected_alien if alien_active else 0
-        enemy_wave = int(save_data.get("enemy_wave", 0))
-        enemy_hp = int(save_data.get("enemy_hp", enemy_hp))
-        mode = "game"
-        message = "SAVE RESTORED"
+        return
+    current_level = clampi(int(save_data.get("current_level", 0)), 0, 16)
+    unlocked_level = clampi(int(save_data.get("unlocked_level", 0)), 0, 16)
+    _start_level(current_level)
+    player.position = Vector2(float(save_data.get("player_x", 120)), float(save_data.get("player_y", 420)))
+    player_hp = int(save_data.get("player_hp", 5))
+    selected_alien = int(save_data.get("selected_alien", 1))
+    unlocked_aliens = save_data.get("unlocked_aliens", [1, 2, 3, 4])
+    alien_active = bool(save_data.get("alien_active", false))
+    transform_left = float(save_data.get("transform_left", 0.0))
+    recharge_left = float(save_data.get("recharge_left", 0.0))
+    player.alien_index = selected_alien if alien_active else 0
+    enemy_wave = int(save_data.get("enemy_wave", 0))
+    enemy_hp = int(save_data.get("enemy_hp", enemy_hp))
+    mode = "game"
+    message = "SAVE RESTORED"
 
 func _start_level(index: int) -> void:
     current_level = clampi(index, 0, LEVELS.size() - 1)
     player.position = Vector2(120, 420)
     player.velocity = Vector2.ZERO
+    player_hp = maxi(player_hp, 1)
+    level_time = 0.0
     enemy_wave = 0
     _spawn_wave()
     mode = "game"
@@ -128,24 +172,34 @@ func _spawn_wave() -> void:
         enemy_max_hp = 3 + enemy_wave + current_level / 5
         enemy_hp = enemy_max_hp
         boss_active = false
+        enemy_speed = 38.0 + enemy_wave * 9.0 + current_level * 1.4
+        enemy_attack_gap = 2.2 - enemy_wave * 0.18
         message = "WAVE " + str(enemy_wave + 1) + ": " + WAVES[current_level][enemy_wave].to_upper()
     else:
         enemy_max_hp = 12 + current_level * 2
         enemy_hp = enemy_max_hp
         boss_active = true
+        enemy_speed = 48.0 + current_level * 1.8
+        enemy_attack_gap = 1.55
         message = "BOSS: " + BOSSES[current_level].to_upper()
-    enemy_x = 700.0
+    enemy_x = minf(player.position.x + 470.0, WORLD_WIDTH - 100.0)
+    enemy_attack_clock = 0.0
 
 func player_attack() -> void:
-    if mode != "game" or enemy_hp <= 0: return
-    if absf(player.position.x - enemy_x) < 145.0:
-        enemy_hp = max(0, enemy_hp - (3 if alien_active else 1))
-        score += 10
-        message = "HIT! " + str(enemy_hp) + " HP LEFT"
+    if mode != "game" or enemy_hp <= 0 or attack_cooldown > 0.0: return
+    attack_cooldown = 0.42 if alien_active else 0.55
+    if absf(player.position.x - enemy_x) < (185.0 if alien_active else 125.0):
+        var damage := 3 if alien_active else 1
+        if selected_alien == 1: damage += 1
+        enemy_hp = maxi(0, enemy_hp - damage)
+        enemy_flash = 0.16
+        score += 10 * damage
+        message = "ALIEN STRIKE! -" + str(damage) if alien_active else "PUNCH HIT! -" + str(damage)
+    else:
+        message = "TOO FAR — MOVE CLOSER"
 
 func request_transform() -> void:
-    if mode != "game": return
-    if alien_active or recharge_left > 0.0: return
+    if mode != "game" or alien_active or recharge_left > 0.0: return
     if unlocked_aliens.is_empty(): return
     alien_active = true
     transform_left = TRANSFORM_DURATION
@@ -157,21 +211,27 @@ func select_next_alien() -> void:
     var idx := unlocked_aliens.find(selected_alien)
     selected_alien = unlocked_aliens[(idx + 1) % unlocked_aliens.size()]
     if alien_active: player.alien_index = selected_alien
+    message = "SELECTED: " + player.alien_names[selected_alien]
 
 func _complete_level() -> void:
     unlocked_level = mini(LEVELS.size() - 1, maxi(unlocked_level, current_level + 1))
+    score += 250 + current_level * 50
+    if current_level in [2, 4, 6, 8, 10, 12, 14]:
+        var unlock_id := {2:5, 4:6, 6:7, 8:8, 10:9, 12:10, 14:11}.get(current_level, 5)
+        if not unlocked_aliens.has(unlock_id): unlocked_aliens.append(unlock_id)
+    save_progress()
     if current_level < 16:
+        var cleared := LEVELS[current_level]
         current_level += 1
         _start_level(current_level)
-        message = "MISSION CLEAR — " + LEVELS[current_level - 1].to_upper()
-        save_progress()
+        message = "MISSION CLEAR: " + cleared.to_upper()
     else:
         mode = "complete"
         message = "THE TEAM SAVED THE FUTURE!"
         save_progress()
 
 func save_progress() -> void:
-    save_data = {"current_level":current_level, "unlocked_level":unlocked_level, "player_hp":player_hp, "player_x":player.position.x, "player_y":player.position.y, "selected_alien":selected_alien, "unlocked_aliens":unlocked_aliens, "alien_active":alien_active, "transform_left":transform_left, "recharge_left":recharge_left, "enemy_wave":enemy_wave, "enemy_hp":enemy_hp}
+    save_data = {"current_level":current_level, "unlocked_level":unlocked_level, "player_hp":player_hp, "player_x":player.position.x, "player_y":player.position.y, "selected_alien":selected_alien, "unlocked_aliens":unlocked_aliens, "alien_active":alien_active, "transform_left":transform_left, "recharge_left":recharge_left, "enemy_wave":enemy_wave, "enemy_hp":enemy_hp, "score":score}
     var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
     if f:
         f.store_string(JSON.stringify(save_data, "\t"))
@@ -186,32 +246,145 @@ func _load_save() -> void:
             save_data = parsed
             current_level = clampi(int(parsed.get("current_level", 0)), 0, 16)
             unlocked_level = clampi(int(parsed.get("unlocked_level", 0)), 0, 16)
+            score = int(parsed.get("score", 0))
+
+func _input(event: InputEvent) -> void:
+    if event is InputEventScreenTouch:
+        _handle_touch(event.position, event.pressed)
+    elif event is InputEventScreenDrag:
+        _set_touch_direction(event.position)
+
+func _handle_touch(pos: Vector2, pressed: bool) -> void:
+    if mode == "menu":
+        if pressed and pos.y > 300.0:
+            if save_data.is_empty(): start_new_game()
+            else: continue_game()
+        return
+    if mode != "game": return
+    if pos.y < 70.0 and pos.x > 850.0:
+        touch_pause = pressed
+        return
+    if pos.y > 385.0:
+        if pos.x < 170.0:
+            touch_left = pressed
+        elif pos.x < 320.0:
+            touch_right = pressed
+        elif pos.x > 790.0:
+            if pressed: player_attack()
+        elif pos.x > 640.0:
+            if pressed: request_transform()
+        elif pos.x > 480.0:
+            if pressed: select_next_alien()
+        elif pos.x > 350.0:
+            touch_jump = pressed
+    if not pressed:
+        if pos.x < 170.0: touch_left = false
+        if pos.x < 320.0 and pos.x >= 170.0: touch_right = false
+        if pos.x >= 320.0: touch_jump = false
+
+func _set_touch_direction(pos: Vector2) -> void:
+    if pos.y > 385.0:
+        touch_left = pos.x < 170.0
+        touch_right = pos.x >= 170.0 and pos.x < 320.0
+
+func touch_axis() -> float:
+    return float(touch_right) - float(touch_left)
+
+func touch_jump_pressed() -> bool:
+    if touch_jump:
+        touch_jump = false
+        return true
+    return false
 
 func _draw() -> void:
-    draw_rect(Rect2(0,0,960,450), Color("#14243b"))
-    for i in range(12):
-        var x := float(i * 100) - fposmod(float(current_level * 13), 100.0)
-        draw_rect(Rect2(x, 250 + (i % 3) * 18, 70, 200), Color("#203b55"))
-    draw_rect(Rect2(0,430,960,110), Color("#263b38"))
-    draw_rect(Rect2(0,425,960,8), Color("#65a86b"))
+    _draw_environment()
     if mode == "menu":
-        _text("BEN 10 ORIGINALS", Vector2(300,145), 34, Color("#91ff58"))
-        _text("17 MISSIONS • BELLWOOD TO THE FUTURE", Vector2(255,195), 18)
-        _text("ENTER — NEW GAME", Vector2(365,300), 20)
-        _text("A/D MOVE  •  SPACE JUMP  •  J ATTACK  •  K TRANSFORM", Vector2(170,370), 15)
+        _draw_menu()
         return
-    _text(LEVELS[current_level].to_upper(), Vector2(24,34), 19, Color("#9cff5c"))
-    _text("BEN HP " + str(player_hp) + "     SCORE " + str(score), Vector2(24,65), 15)
-    _text("OMNITRIX  " + ("ACTIVE " + str(int(transform_left)) + "s" if alien_active else ("READY" if recharge_left <= 0 else "RECHARGE " + str(snappedf(recharge_left,0.1)))), Vector2(24,92), 14, Color("#8dff55"))
-    _text(message, Vector2(24,130), 16, Color("#ffe28a"))
-    draw_rect(Rect2(enemy_x-18,390,36,40), Color("#a94e52") if boss_active else Color("#d17b43"))
-    draw_rect(Rect2(650,25,260,14), Color("#1a1a24"))
-    draw_rect(Rect2(650,25,260.0 * float(enemy_hp) / maxf(1.0,float(enemy_max_hp)),14), Color("#d94f59"))
-    _text(("BOSS " if boss_active else "ENEMY ") + str(enemy_hp) + "/" + str(enemy_max_hp), Vector2(650,18), 12)
+    _draw_enemy()
+    _draw_hud()
+    _draw_touch_controls()
     if mode == "pause":
-        _text("PAUSED — PRESS ENTER TO RESUME", Vector2(280,260), 24, Color("#ffffff"))
-    if mode == "complete":
-        _text("CAMPAIGN COMPLETE", Vector2(340,260), 26, Color("#9cff5c"))
+        draw_rect(Rect2(180,170,600,190), Color(0.02,0.04,0.08,0.9))
+        _text("PAUSED", Vector2(400,240), 34, Color("#9cff5c"))
+        _text("PRESS ENTER TO RESUME", Vector2(330,285), 18)
+    elif mode == "game_over":
+        draw_rect(Rect2(180,170,600,190), Color(0.02,0.04,0.08,0.92))
+        _text("BEN DOWN", Vector2(390,240), 34, Color("#ff6a62"))
+        _text("PRESS ENTER TO RESTART", Vector2(320,285), 18)
+    elif mode == "complete":
+        draw_rect(Rect2(180,170,600,190), Color(0.02,0.04,0.08,0.92))
+        _text("CAMPAIGN COMPLETE", Vector2(300,245), 30, Color("#9cff5c"))
+
+func _draw_environment() -> void:
+    var palettes := [Color("#14243b"),Color("#172c3b"),Color("#242b3a"),Color("#142d35"),Color("#26304a"),Color("#30253d"),Color("#24253c"),Color("#1d2741"),Color("#45352a"),Color("#172b42"),Color("#202b38"),Color("#252044"),Color("#1b2d3d"),Color("#182638"),Color("#321f32"),Color("#102e45"),Color("#102b3a")]
+    draw_rect(Rect2(0,0,960,540), palettes[current_level])
+    var parallax := fposmod(camera_offset * 0.22, 180.0)
+    for i in range(8):
+        var x := float(i * 180) - parallax
+        var h := 90.0 + float((i * 37 + current_level * 19) % 110)
+        draw_rect(Rect2(x, 425.0-h, 135, h), Color("#203b55").darkened(float(i%3)*0.08))
+        draw_rect(Rect2(x+12, 440.0-h, 8, 8), Color("#83a7a1"))
+        draw_rect(Rect2(x+42, 440.0-h, 8, 8), Color("#83a7a1"))
+    if current_level >= 15:
+        for i in range(4):
+            var fx := fposmod(float(i*290)-camera_offset*0.45, 1100.0)
+            draw_rect(Rect2(fx,100+i*35,80,3),Color("#47d7e7"))
+    draw_rect(Rect2(0,455,960,85),Color("#263b38"))
+    draw_rect(Rect2(0,450,960,8),Color("#65a86b"))
+    for i in range(20):
+        var gx := fposmod(float(i*67)-camera_offset, 980.0)
+        draw_rect(Rect2(gx,463,34,3),Color("#45624b"))
+
+func _draw_enemy() -> void:
+    var sx := enemy_x - camera_offset
+    if sx < -70.0 or sx > 1030.0: return
+    var body := Color("#a94e52") if boss_active else Color("#d17b43")
+    if enemy_flash > 0.0: body = Color.WHITE
+    var scale := 1.55 if boss_active else 1.0
+    draw_rect(Rect2(sx-15*scale, 407-38*scale,30*scale,38*scale),body)
+    draw_rect(Rect2(sx-19*scale, 407-53*scale,38*scale,19*scale),body.lightened(0.16))
+    draw_rect(Rect2(sx-12*scale, 407-47*scale,6*scale,4*scale),Color("#fff2a1"))
+    draw_rect(Rect2(sx+6*scale, 407-47*scale,6*scale,4*scale),Color("#fff2a1"))
+    draw_rect(Rect2(sx-21*scale,407-3,14*scale,7),Color("#24202a"))
+    draw_rect(Rect2(sx+7*scale,407-3,14*scale,7),Color("#24202a"))
+
+func _draw_hud() -> void:
+    draw_rect(Rect2(12,10,936,112),Color(0.015,0.025,0.05,0.86))
+    _text(LEVELS[current_level].to_upper(),Vector2(25,34),18,Color("#9cff5c"))
+    _text("BEN",Vector2(25,61),13)
+    for i in range(5):
+        draw_rect(Rect2(70+i*22,48,17,12),Color("#62e66d") if i < player_hp else Color("#4b5660"))
+    _text("SCORE "+str(score),Vector2(25,88),14,Color("#f6d879"))
+    _text("OMNITRIX",Vector2(200,60),13,Color("#8dff55"))
+    var meter := transform_left/TRANSFORM_DURATION if alien_active else (1.0-recharge_left/OMNITRIX_COOLDOWN if recharge_left>0 else 1.0)
+    draw_rect(Rect2(285,48,170,14),Color("#293746"))
+    draw_rect(Rect2(285,48,170.0*clampf(meter,0.0,1.0),14),Color("#7fff55") if recharge_left<=0 else Color("#e3b84f"))
+    _text(player.alien_names[selected_alien] if selected_alien < player.alien_names.size() else "BEN",Vector2(470,60),13)
+    _text("ACTIVE "+str(int(transform_left))+"s" if alien_active else ("READY" if recharge_left<=0 else "RECHARGE "+str(snappedf(recharge_left,0.1))+"s"),Vector2(470,88),12,Color("#a8e8a0"))
+    _text(message,Vector2(25,112),12,Color("#ffe28a"))
+    _text(("BOSS " if boss_active else "ENEMY ")+str(enemy_hp)+"/"+str(enemy_max_hp),Vector2(700,31),13)
+    draw_rect(Rect2(700,40,220,13),Color("#29313b"))
+    draw_rect(Rect2(700,40,220.0*float(enemy_hp)/maxf(1.0,float(enemy_max_hp)),13),Color("#ed5964") if boss_active else Color("#e49a50"))
+    _text("WAVE "+str(mini(enemy_wave+1,4))+"/4",Vector2(700,75),12)
+
+func _draw_touch_controls() -> void:
+    var controls := [{"r":Rect2(25,475,74,52),"t":"◀"},{"r":Rect2(108,475,74,52),"t":"▶"},{"r":Rect2(350,475,76,52),"t":"JUMP"},{"r":Rect2(480,475,82,52),"t":"ALIEN"},{"r":Rect2(620,475,82,52),"t":"OMNI"},{"r":Rect2(755,475,82,52),"t":"HIT"}]
+    for c in controls:
+        draw_rect(c.r,Color(0.06,0.12,0.18,0.82),true,2.0)
+        draw_rect(c.r,Color("#80bd78"),false,2.0)
+        _text(c.t,c.r.position+Vector2(12,33),14,Color.WHITE)
+
+func _draw_menu() -> void:
+    draw_rect(Rect2(0,0,960,540),Color("#0b1729"))
+    for i in range(12):
+        draw_rect(Rect2(i*86,250-(i%3)*22,60,290),Color("#18334b"))
+    draw_rect(Rect2(0,450,960,90),Color("#263b38"))
+    _text("BEN 10",Vector2(365,130),25,Color("#ffffff"))
+    _text("ORIGINALS",Vector2(300,195),48,Color("#91ff58"))
+    _text("BELLWOOD • NULL VOID • FUTURE COLLISION",Vector2(220,250),17,Color("#b9d8e6"))
+    _text("TAP TO "+("CONTINUE" if not save_data.is_empty() else "START") ,Vector2(350,355),22,Color("#ffe28a"))
+    _text("MOVE  •  JUMP  •  ATTACK  •  TRANSFORM",Vector2(250,405),15)
 
 func _text(value: String, at: Vector2, size: int, color: Color = Color.WHITE) -> void:
     draw_string(ThemeDB.fallback_font, at, value, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
