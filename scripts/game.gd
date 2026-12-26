@@ -352,11 +352,11 @@ func _complete_level() -> void:
     unlocked_level = mini(LEVELS.size() - 1, maxi(unlocked_level, current_level + 1))
     score += 250 + current_level * 50
     if current_level in [2, 4, 6, 8, 10, 12, 14]:
-        var unlock_id := {2:5, 4:6, 6:7, 8:8, 10:9, 12:10, 14:11}.get(current_level, 5)
+        var unlock_id: int = int({2:5, 4:6, 6:7, 8:8, 10:9, 12:10, 14:11}.get(current_level, 5))
         if not unlocked_aliens.has(unlock_id): unlocked_aliens.append(unlock_id)
     save_progress()
     if current_level < 16:
-        var cleared := LEVELS[current_level]
+        var cleared: String = LEVELS[current_level]
         current_level += 1
         _start_level(current_level)
         message = "MISSION CLEAR: " + cleared.to_upper()
