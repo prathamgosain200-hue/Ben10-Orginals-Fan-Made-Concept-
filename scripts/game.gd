@@ -24,11 +24,32 @@ const WAVES := [
     ["Vilgaxian soldiers", "Heavy bots", "War commander"], ["Future drones", "Mutant invaders", "Vilgaxian elites"],
     ["Animo mutants", "Vilgaxian soldiers", "Future war machines"]
 ]
+const CUTSCENES := [
+    ["BEN: Bellwood Forest mein kuch ajeeb ho raha hai.","GWEN: Sambhal kar, Ben. Ye normal animals nahi lag rahe.","MAX: Omnitrix ready rakho. Humein source dhoondhna hai."],
+    ["BEN: Bellwood ki streets par bhi hungama?","GWEN: Mutants shehar mein fail rahe hain.","MAX: Civilians ko safe rakhna pehli priority hai."],
+    ["BEN: Ye factory Dr. Animo ki hai!","ANIMO: Mere experiments ko koi nahi rok sakta!","BEN: Tere experiments aaj yahin band honge."],
+    ["GWEN: Mutants sewer system mein chhupe hain.","BEN: Great. Bellwood ki sabse badbudaar mission.","MAX: Dhyaan se. Neeche kuch bhi ho sakta hai."],
+    ["BEN: Downtown mein Zombozo ka circus?","ZOMBOZO: Show shuru hone wala hai, bachche!","BEN: Tera show ab cancel."],
+    ["GWEN: Carnival traps se bhara hua hai.","BEN: Clowns se zyada mujhe unke traps pasand nahi.","MAX: Team ke saath raho."],
+    ["BEN: Purana castle... Hex yahin hoga.","HEX: Tumhari himmat yahin khatam hogi.","GWEN: Magic ko magic se jawab milega."],
+    ["CHARMCASTER: Is dungeon se koi bachkar nahi jaata.","BEN: Main koi normal visitor nahi hoon.","GWEN: Ben, uske spells par nazar rakho."],
+    ["MAX: Desert highway par alien bounty hunters hain.","BEN: SixSix ko lagta hai woh mujhe pakad lega?","BEN: Dekhte hain."],
+    ["BEN: Crash site par alien technology hai.","MAX: Kraab us technology ko le jaane aaya hai.","BEN: Pehle usse rokna hoga."],
+    ["KEVIN: Tumhara Omnitrix mujhe chahiye, Ben!","BEN: Kevin, ye tumhara last chance hai.","GWEN: Ben, uski energy unstable hai!"],
+    ["MAX: Null Void ka portal khul gaya hai.","BEN: Andar jaakar sabko wapas bhejte hain.","GWEN: Portal ko zyada der khula mat rehne dena."],
+    ["BEN: Forever Knights phir se?","MAX: Unka base band karna hoga.","BEN: Chalo, armour party khatam karte hain."],
+    ["BEN: Vilgax ka warship... finally.","VILGAX: Omnitrix ab mera hoga!","BEN: Sapne dekhna band kar, Vilgax."],
+    ["VILGAX: Is baar tum nahi bachoge, Tennyson!","BEN: Bellwood ke liye, aur sabke liye!","MAX: Team, final assault!"],
+    ["BEN: Ye future Bellwood hai?","BEN 10,000: Tum kaafi late ho, kid.","BEN: Wait... tum main ho?"],
+    ["BEN 10,000: Vilgax aur Animo ne milkar attack kiya hai.","BEN: To phir dono ko saath mein haraate hain!","BEN 10,000: Team-up time. Let's go!"]
+]
 const TRANSFORM_DURATION := 720.0
 const OMNITRIX_COOLDOWN := 7.5
 const WORLD_WIDTH := 2400.0
 
 var mode := "menu"
+var dialogue_index := 0
+var dialogue_active := false
 var current_level := 0
 var unlocked_level := 0
 var player_hp := 5
@@ -87,7 +108,14 @@ func _bind_keys() -> void:
             if not InputMap.action_has_event(action, ev): InputMap.action_add_event(action, ev)
 
 func _process(delta: float) -> void:
-    if mode == "game":
+    if mode == "story":
+        if Input.is_action_just_pressed("confirm"):
+            dialogue_index += 1
+            if dialogue_index >= CUTSCENES[current_level].size():
+                mode = "game"
+                dialogue_active = false
+                message = "MISSION START"
+    elif mode == "game":
         level_time += delta
         attack_cooldown = maxf(0.0, attack_cooldown - delta)
         ability_cooldown = maxf(0.0, ability_cooldown - delta)
@@ -222,7 +250,9 @@ func _start_level(index: int) -> void:
     enemy_wave = 0
     _spawn_wave()
     _build_stage_platforms()
-    mode = "game"
+    dialogue_index = 0
+    dialogue_active = true
+    mode = "story"
     message = "MISSION: " + LEVELS[current_level].to_upper()
 
 func _spawn_wave() -> void:
@@ -402,17 +432,19 @@ func touch_jump_pressed() -> bool:
 func _draw() -> void:
     _draw_environment()
     if mode == "menu":
-        draw_set_transform(Vector2(player.position.x - 480.0, player.position.y - 270.0))
+        draw_set_transform(Vector2(camera_offset, player.position.y - 270.0))
         _draw_menu()
         draw_set_transform(Vector2.ZERO)
         return
     _draw_enemy()
     _draw_platforms()
     # Camera-following world art above; HUD and touch controls are screen-space.
-    draw_set_transform(Vector2(player.position.x - 480.0, player.position.y - 270.0))
+    draw_set_transform(Vector2(camera_offset, player.position.y - 270.0))
     _draw_hud()
     _draw_touch_controls()
-    if mode == "pause":
+    if mode == "story":
+        _draw_cutscene()
+    elif mode == "pause":
         draw_rect(Rect2(180,170,600,190), Color(0.02,0.04,0.08,0.9))
         _text("PAUSED", Vector2(400,240), 34, Color("#9cff5c"))
         _text("PRESS ENTER TO RESUME", Vector2(330,285), 18)
@@ -479,6 +511,18 @@ func _draw_environment() -> void:
             var fx := float(180+i*330)
             draw_rect(Rect2(fx,120+(i%3)*38,105,4),Color("#47d7e7"))
             draw_rect(Rect2(fx+30,124+(i%3)*38,4,25),Color("#47d7e7"))
+func _draw_cutscene() -> void:
+    draw_rect(Rect2(32,345,896,165),Color(0.015,0.025,0.05,0.94))
+    draw_rect(Rect2(32,345,896,5),Color("#91ff58"))
+    _text("BEN 10 ORIGINALS  //  "+LEVELS[current_level].to_upper(),Vector2(55,378),15,Color("#9cff5c"))
+    var lines: Array = CUTSCENES[current_level]
+    var line := str(lines[mini(dialogue_index,lines.size()-1)])
+    var speaker_end := line.find(":")
+    if speaker_end > 0:
+        _text(line.substr(0,speaker_end).to_upper(),Vector2(55,414),15,Color("#ffe28a"))
+        _text(line.substr(speaker_end+1).strip_edges(),Vector2(55,449),17,Color.WHITE)
+    _text("TAP / ENTER TO CONTINUE  "+str(dialogue_index+1)+"/"+str(lines.size()),Vector2(600,485),12,Color("#9bd9e8"))
+
 func _draw_platforms() -> void:
     var accent := Color("#" + str(LevelCatalog.get_level(current_level).accent))
     for body in platforms:
