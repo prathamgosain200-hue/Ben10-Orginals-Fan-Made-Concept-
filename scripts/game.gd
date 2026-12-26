@@ -110,11 +110,7 @@ func _bind_keys() -> void:
 func _process(delta: float) -> void:
     if mode == "story":
         if Input.is_action_just_pressed("confirm"):
-            dialogue_index += 1
-            if dialogue_index >= CUTSCENES[current_level].size():
-                mode = "game"
-                dialogue_active = false
-                message = "MISSION START"
+            advance_dialogue()
     elif mode == "game":
         level_time += delta
         attack_cooldown = maxf(0.0, attack_cooldown - delta)
@@ -164,6 +160,14 @@ func _update_enemy(delta: float) -> void:
     elif absf(distance) < 95.0 and enemy_attack_clock >= enemy_attack_gap:
         enemy_attack_clock = 0.0
         _damage_player(1, "ENEMY HIT")
+
+func advance_dialogue() -> void:
+    if mode != "story": return
+    dialogue_index += 1
+    if dialogue_index >= CUTSCENES[current_level].size():
+        mode = "game"
+        dialogue_active = false
+        message = "MISSION START"
 
 func _damage_player(amount: int, label: String) -> void:
     if invulnerable_left > 0.0 or mode != "game": return
@@ -386,6 +390,9 @@ func _input(event: InputEvent) -> void:
         _set_touch_direction(event.position)
 
 func _handle_touch(pos: Vector2, pressed: bool) -> void:
+    if mode == "story":
+        if pressed: advance_dialogue()
+        return
     if mode == "menu":
         if pressed and pos.y > 300.0:
             if save_data.is_empty(): start_new_game()
