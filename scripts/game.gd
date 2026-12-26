@@ -1,6 +1,7 @@
 extends Node2D
 
 const AlienCatalog = preload("res://scripts/alien_catalog.gd")
+const LevelCatalog = preload("res://scripts/level_catalog.gd")
 
 const SAVE_PATH := "user://ben10_originals_save.json"
 const LEVELS := [
@@ -328,9 +329,13 @@ func touch_jump_pressed() -> bool:
 func _draw() -> void:
     _draw_environment()
     if mode == "menu":
+        draw_set_transform(Vector2(player.position.x - 480.0, player.position.y - 270.0))
         _draw_menu()
+        draw_set_transform(Vector2.ZERO)
         return
     _draw_enemy()
+    # Camera-following world art above; HUD and touch controls are screen-space.
+    draw_set_transform(Vector2(player.position.x - 480.0, player.position.y - 270.0))
     _draw_hud()
     _draw_touch_controls()
     if mode == "pause":
@@ -344,30 +349,64 @@ func _draw() -> void:
     elif mode == "complete":
         draw_rect(Rect2(180,170,600,190), Color(0.02,0.04,0.08,0.92))
         _text("CAMPAIGN COMPLETE", Vector2(300,245), 30, Color("#9cff5c"))
+    draw_set_transform(Vector2.ZERO)
 
 func _draw_environment() -> void:
-    var palettes := [Color("#14243b"),Color("#172c3b"),Color("#242b3a"),Color("#142d35"),Color("#26304a"),Color("#30253d"),Color("#24253c"),Color("#1d2741"),Color("#45352a"),Color("#172b42"),Color("#202b38"),Color("#252044"),Color("#1b2d3d"),Color("#182638"),Color("#321f32"),Color("#102e45"),Color("#102b3a")]
-    draw_rect(Rect2(0,0,960,540), palettes[current_level])
-    var parallax := fposmod(camera_offset * 0.22, 180.0)
-    for i in range(8):
-        var x := float(i * 180) - parallax
-        var h := 90.0 + float((i * 37 + current_level * 19) % 110)
-        draw_rect(Rect2(x, 425.0-h, 135, h), Color("#203b55").darkened(float(i%3)*0.08))
-        draw_rect(Rect2(x+12, 440.0-h, 8, 8), Color("#83a7a1"))
-        draw_rect(Rect2(x+42, 440.0-h, 8, 8), Color("#83a7a1"))
-    if current_level >= 15:
+    var level := LevelCatalog.get_level(current_level)
+    var sky := Color("#" + str(level.sky))
+    var far := Color("#" + str(level.far))
+    var ground := Color("#" + str(level.ground))
+    var accent := Color("#" + str(level.accent))
+    draw_rect(Rect2(-1000,-1000,WORLD_WIDTH+2000,2000), sky)
+    # Distant skyline / terrain moves slower than the foreground camera.
+    draw_set_transform(Vector2(camera_offset * 0.78, 0))
+    for i in range(16):
+        var x := float(i * 180 - 120)
+        var h := 105.0 + float((i * 37 + current_level * 19) % 130)
+        draw_rect(Rect2(x, 150.0-h, 135, h), far.darkened(float(i%3)*0.07))
+        for w in range(3):
+            draw_rect(Rect2(x+15+w*34, 170.0-h, 9, 11), accent.darkened(0.18))
+    # Landmark silhouette changes by campaign region.
+    if current_level in [0,1,4,15,16]:
+        for i in range(5):
+            var bx := float(260 + i*390)
+            draw_rect(Rect2(bx, 70, 110, 340), far.darkened(0.12))
+            draw_rect(Rect2(bx+14, 95, 82, 10), accent.darkened(0.15))
+            draw_rect(Rect2(bx+46, 40, 18, 30), accent)
+    elif current_level in [6,7,12]:
         for i in range(4):
-            var fx := fposmod(float(i*290)-camera_offset*0.45, 1100.0)
-            draw_rect(Rect2(fx,100+i*35,80,3),Color("#47d7e7"))
-    draw_rect(Rect2(0,455,960,85),Color("#263b38"))
-    draw_rect(Rect2(0,450,960,8),Color("#65a86b"))
-    for i in range(20):
-        var gx := fposmod(float(i*67)-camera_offset, 980.0)
-        draw_rect(Rect2(gx,463,34,3),Color("#45624b"))
-
+            var tx := float(230+i*510)
+            draw_rect(Rect2(tx, 75, 90, 340), far)
+            draw_colored_polygon(PackedVector2Array([Vector2(tx-18,75),Vector2(tx+45,15),Vector2(tx+108,75)]),far.lightened(0.15))
+    elif current_level in [13,14]:
+        for i in range(6):
+            var sx := float(180+i*390)
+            draw_rect(Rect2(sx, 90, 160, 330), far.darkened(0.18))
+            draw_rect(Rect2(sx+22, 125, 116, 9), accent)
+    else:
+        for i in range(8):
+            var px := float(120+i*310)
+            draw_rect(Rect2(px, 250, 120, 170), far.darkened(0.1))
+            draw_rect(Rect2(px+18, 275, 84, 7), accent.darkened(0.2))
+    draw_set_transform(Vector2.ZERO)
+    # Foreground ground and stage-specific hazard markings.
+    draw_rect(Rect2(0,455,WORLD_WIDTH,220),ground)
+    draw_rect(Rect2(0,450,WORLD_WIDTH,8),accent)
+    for i in range(55):
+        var gx := float(i*47)
+        draw_rect(Rect2(gx,470+(i%3)*9,25,3),accent.darkened(0.28))
+    var hazard_color := accent.lightened(0.1)
+    for i in range(5):
+        var hx := float(360+i*440)
+        draw_rect(Rect2(hx,438,92,12),hazard_color.darkened(0.18))
+        draw_rect(Rect2(hx+8,430,76,5),hazard_color)
+    if current_level >= 15:
+        for i in range(7):
+            var fx := float(180+i*330)
+            draw_rect(Rect2(fx,120+(i%3)*38,105,4),Color("#47d7e7"))
+            draw_rect(Rect2(fx+30,124+(i%3)*38,4,25),Color("#47d7e7"))
 func _draw_enemy() -> void:
-    var sx := enemy_x - camera_offset
-    if sx < -70.0 or sx > 1030.0: return
+    var sx := enemy_x
     var body := Color("#a94e52") if boss_active else Color("#d17b43")
     if enemy_flash > 0.0: body = Color.WHITE
     var scale := 1.55 if boss_active else 1.0
@@ -378,8 +417,7 @@ func _draw_enemy() -> void:
     draw_rect(Rect2(sx-21*scale,407-3,14*scale,7),Color("#24202a"))
     draw_rect(Rect2(sx+7*scale,407-3,14*scale,7),Color("#24202a"))
     if special_effect_left > 0.0:
-        var px := player.position.x - camera_offset
-        draw_line(Vector2(px, 382), Vector2(sx, 382), Color("#9cff5c"), 5.0)
+        draw_line(Vector2(player.position.x, 382), Vector2(sx, 382), Color("#9cff5c"), 5.0)
         draw_circle(Vector2(sx, 382), 13.0 + (0.28-special_effect_left)*28.0, Color(0.5,1.0,0.35,0.45))
 
 func _draw_hud() -> void:
