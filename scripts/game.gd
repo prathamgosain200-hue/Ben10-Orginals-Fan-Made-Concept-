@@ -1,5 +1,7 @@
 extends Node2D
 
+const AlienCatalog = preload("res://scripts/alien_catalog.gd")
+
 const SAVE_PATH := "user://ben10_originals_save.json"
 const LEVELS := [
     "Bellwood Forest", "Bellwood Streets", "Abandoned Factory", "Bellwood Sewers",
@@ -47,6 +49,8 @@ var score := 0
 var camera_offset := 0.0
 var level_time := 0.0
 var attack_cooldown := 0.0
+var ability_cooldown := 0.0
+var special_effect_left := 0.0
 var invulnerable_left := 0.0
 var message := "PRESS ENTER TO START"
 var player: CharacterBody2D
@@ -66,7 +70,7 @@ func _ready() -> void:
     queue_redraw()
 
 func _bind_keys() -> void:
-    var binds := {"move_left":[KEY_A,KEY_LEFT], "move_right":[KEY_D,KEY_RIGHT], "jump":[KEY_SPACE,KEY_W,KEY_UP], "attack":[KEY_J,KEY_Z], "transform":[KEY_K,KEY_X], "select_alien":[KEY_L,KEY_C], "pause":[KEY_ESCAPE,KEY_P], "confirm":[KEY_ENTER,KEY_KP_ENTER]}
+    var binds := {"move_left":[KEY_A,KEY_LEFT], "move_right":[KEY_D,KEY_RIGHT], "jump":[KEY_SPACE,KEY_W,KEY_UP], "attack":[KEY_J,KEY_Z], "special":[KEY_H,KEY_V], "transform":[KEY_K,KEY_X], "select_alien":[KEY_L,KEY_C], "pause":[KEY_ESCAPE,KEY_P], "confirm":[KEY_ENTER,KEY_KP_ENTER]}
     for action in binds:
         if not InputMap.has_action(action): InputMap.add_action(action)
         for code in binds[action]:
@@ -78,6 +82,8 @@ func _process(delta: float) -> void:
     if mode == "game":
         level_time += delta
         attack_cooldown = maxf(0.0, attack_cooldown - delta)
+        ability_cooldown = maxf(0.0, ability_cooldown - delta)
+        special_effect_left = maxf(0.0, special_effect_left - delta)
         invulnerable_left = maxf(0.0, invulnerable_left - delta)
         enemy_flash = maxf(0.0, enemy_flash - delta)
         if alien_active:
@@ -198,6 +204,27 @@ func player_attack() -> void:
     else:
         message = "TOO FAR — MOVE CLOSER"
 
+
+func use_alien_ability() -> void:
+    if mode != "game" or not alien_active:
+        message = "TRANSFORM FIRST — SELECT AN ALIEN"
+        return
+    var data := AlienCatalog.get_alien(selected_alien)
+    if ability_cooldown > 0.0:
+        message = "ABILITY RECHARGING: " + str(snappedf(ability_cooldown, 0.1)) + "s"
+        return
+    ability_cooldown = float(data.cooldown)
+    special_effect_left = 0.28
+    var distance := absf(player.position.x - enemy_x)
+    if distance <= float(data.range):
+        var damage := int(data.damage)
+        enemy_hp = maxi(0, enemy_hp - damage)
+        enemy_flash = 0.22
+        score += damage * 15
+        message = str(data.ability).to_upper() + "  -" + str(damage)
+    else:
+        message = str(data.ability).to_upper() + " — TARGET OUT OF RANGE"
+
 func request_transform() -> void:
     if mode != "game" or alien_active or recharge_left > 0.0: return
     if unlocked_aliens.is_empty(): return
@@ -271,16 +298,18 @@ func _handle_touch(pos: Vector2, pressed: bool) -> void:
             touch_right = pressed
         elif pos.x > 790.0:
             if pressed: player_attack()
-        elif pos.x > 640.0:
+        elif pos.x > 635.0:
+            if pressed: use_alien_ability()
+        elif pos.x > 510.0:
             if pressed: request_transform()
-        elif pos.x > 480.0:
+        elif pos.x > 390.0:
             if pressed: select_next_alien()
-        elif pos.x > 350.0:
+        elif pos.x > 250.0:
             touch_jump = pressed
     if not pressed:
         if pos.x < 170.0: touch_left = false
         if pos.x < 320.0 and pos.x >= 170.0: touch_right = false
-        if pos.x >= 320.0: touch_jump = false
+        if pos.x >= 250.0: touch_jump = false
 
 func _set_touch_direction(pos: Vector2) -> void:
     if pos.y > 385.0:
@@ -348,6 +377,10 @@ func _draw_enemy() -> void:
     draw_rect(Rect2(sx+6*scale, 407-47*scale,6*scale,4*scale),Color("#fff2a1"))
     draw_rect(Rect2(sx-21*scale,407-3,14*scale,7),Color("#24202a"))
     draw_rect(Rect2(sx+7*scale,407-3,14*scale,7),Color("#24202a"))
+    if special_effect_left > 0.0:
+        var px := player.position.x - camera_offset
+        draw_line(Vector2(px, 382), Vector2(sx, 382), Color("#9cff5c"), 5.0)
+        draw_circle(Vector2(sx, 382), 13.0 + (0.28-special_effect_left)*28.0, Color(0.5,1.0,0.35,0.45))
 
 func _draw_hud() -> void:
     draw_rect(Rect2(12,10,936,112),Color(0.015,0.025,0.05,0.86))
@@ -361,6 +394,7 @@ func _draw_hud() -> void:
     draw_rect(Rect2(285,48,170,14),Color("#293746"))
     draw_rect(Rect2(285,48,170.0*clampf(meter,0.0,1.0),14),Color("#7fff55") if recharge_left<=0 else Color("#e3b84f"))
     _text(player.alien_names[selected_alien] if selected_alien < player.alien_names.size() else "BEN",Vector2(470,60),13)
+    _text("POWER "+str(snappedf(ability_cooldown,0.1))+"s" if ability_cooldown>0.0 else "POWER READY",Vector2(470,105),11,Color("#8de8ff"))
     _text("ACTIVE "+str(int(transform_left))+"s" if alien_active else ("READY" if recharge_left<=0 else "RECHARGE "+str(snappedf(recharge_left,0.1))+"s"),Vector2(470,88),12,Color("#a8e8a0"))
     _text(message,Vector2(25,112),12,Color("#ffe28a"))
     _text(("BOSS " if boss_active else "ENEMY ")+str(enemy_hp)+"/"+str(enemy_max_hp),Vector2(700,31),13)
@@ -369,7 +403,7 @@ func _draw_hud() -> void:
     _text("WAVE "+str(mini(enemy_wave+1,4))+"/4",Vector2(700,75),12)
 
 func _draw_touch_controls() -> void:
-    var controls := [{"r":Rect2(25,475,74,52),"t":"◀"},{"r":Rect2(108,475,74,52),"t":"▶"},{"r":Rect2(350,475,76,52),"t":"JUMP"},{"r":Rect2(480,475,82,52),"t":"ALIEN"},{"r":Rect2(620,475,82,52),"t":"OMNI"},{"r":Rect2(755,475,82,52),"t":"HIT"}]
+    var controls := [{"r":Rect2(18,475,70,52),"t":"◀"},{"r":Rect2(94,475,70,52),"t":"▶"},{"r":Rect2(250,475,76,52),"t":"JUMP"},{"r":Rect2(390,475,78,52),"t":"CYCLE"},{"r":Rect2(510,475,82,52),"t":"OMNI"},{"r":Rect2(635,475,82,52),"t":"POWER"},{"r":Rect2(790,475,82,52),"t":"HIT"}]
     for c in controls:
         draw_rect(c.r,Color(0.06,0.12,0.18,0.82),true,2.0)
         draw_rect(c.r,Color("#80bd78"),false,2.0)
