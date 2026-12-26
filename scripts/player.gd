@@ -1,5 +1,7 @@
 extends CharacterBody2D
 
+const ALIEN_ATLAS: Texture2D = preload("res://assets/sprites/alien_roster.svg")
+
 const SPEED := 205.0
 const JUMP_VELOCITY := -390.0
 var gravity := 1050.0
@@ -39,38 +41,15 @@ func _physics_process(delta: float) -> void:
     queue_redraw()
 
 func _draw() -> void:
-    var c: Color = alien_colors[alien_index]
+    var frame := clampi(alien_index, 0, 12)
     var bob := sin(anim_clock * 9.0) * 1.5 if is_on_floor() and absf(velocity.x) > 1.0 else 0.0
-    var s := 1.0
-    if alien_index == 2: s = 1.18
-    if alien_index == 6: s = 0.72
-    if alien_index == 12: s = 1.42
-    draw_set_transform(Vector2.ZERO, 0.0, Vector2(s, s))
-    # Silhouette and legs
-    draw_rect(Rect2(-12, -18 + bob, 10, 18), Color("#20283c"))
-    draw_rect(Rect2(3, -18 - bob, 10, 18), Color("#20283c"))
-    # Torso and arms
-    draw_rect(Rect2(-14, -44 + bob, 28, 28), c)
-    draw_rect(Rect2(-20, -40 + bob, 7, 22), c.darkened(0.12))
-    draw_rect(Rect2(13, -40 + bob, 7, 22), c.darkened(0.12))
-    # Ben's recognizable green-and-black jacket panel / alien chest markings
+    var scale_factor := 1.0
+    if alien_index == 2: scale_factor = 1.18
+    if alien_index == 6: scale_factor = 0.72
+    if alien_index == 12: scale_factor = 1.42
+    var target := Rect2(-16.0*scale_factor, -62.0*scale_factor + bob, 32.0*scale_factor, 64.0*scale_factor)
+    var source := Rect2(frame * 32.0, 0.0, 32.0, 64.0)
+    draw_texture_rect_region(ALIEN_ATLAS, target, source, Color.WHITE, false)
+    # Small Omnitrix pulse on the wrist makes the transformation state readable.
     if alien_index == 0:
-        draw_rect(Rect2(-10, -42 + bob, 20, 18), Color("#26343a"))
-        draw_rect(Rect2(-5, -38 + bob, 10, 10), Color("#82ee4d"))
-    else:
-        draw_rect(Rect2(-9, -40 + bob, 18, 5), c.lightened(0.25))
-        draw_rect(Rect2(-4, -33 + bob, 8, 8), Color("#17202a"))
-        draw_rect(Rect2(-2, -31 + bob, 4, 4), Color("#8cff52"))
-    # Head, hair / alien crest, face
-    draw_rect(Rect2(-11, -61 + bob, 22, 18), Color("#e5b28b") if alien_index == 0 else c.lightened(0.16))
-    draw_rect(Rect2(-12, -66 + bob, 24, 8), Color("#382b25") if alien_index == 0 else c.darkened(0.45))
-    draw_rect(Rect2(-7, -54 + bob, 3, 3), Color("#17202a"))
-    draw_rect(Rect2(4, -54 + bob, 3, 3), Color("#17202a"))
-    if alien_index == 1:
-        draw_rect(Rect2(-13,-70+bob,8,5),Color("#ffb33f"))
-        draw_rect(Rect2(5,-70+bob,8,5),Color("#ffb33f"))
-    elif alien_index == 3:
-        draw_rect(Rect2(-14,-60+bob,28,5),Color("#e7f8ff"))
-    elif alien_index == 4:
-        draw_rect(Rect2(-15,-44+bob,30,4),Color("#b8ffff"))
-    draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+        draw_rect(Rect2(11.0*facing, -35.0+bob, 5, 5), Color("#9cff5c"))
