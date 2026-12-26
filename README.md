@@ -1,14 +1,23 @@
 # BEN 10 ORIGINALS
 
-A 2D pixel-art Ben 10 fan game project built with Godot 4.x for Android.
+Unofficial, non-commercial 2D action-platformer fan-game concept based on the classic Ben 10 era. Built with Godot 4.3, targeting Android first.
 
-## Campaign
-17 planned levels, including the Future Collision arc.
+## Project contents
+- `project.godot` — Godot project settings.
+- `main.tscn` — game scene.
+- `scripts/player.gd` — player movement, jump and character drawing.
+- `scripts/game.gd` — campaign, combat loop, enemy behaviour, HUD, touch input and save/continue.
+- `GAME_DESIGN_DOCUMENT.md` — campaign, mechanics, roster and encounter design.
+- `export_presets.cfg` — Android export preset.
+- `.github/workflows/android.yml` — automated Android build workflow.
 
-## Target
-Android APK.
+## Campaign concept
+17 stages from Bellwood Forest through Vilgax's invasion and the Future Collision arc with Ben 10,000.
 
 ## Development status
-Repository initialized. Godot source integration and Android build workflow are next.
+A playable prototype pass is in progress. The current build has basic movement, jump, melee attack, Omnitrix transformation timer, alien cycling, enemy waves, simple enemy chase and contact damage, score, campaign progression, save/continue, a parallax-style backdrop and touch controls. Character and enemy visuals remain code-drawn placeholders. Distinct alien powers, authored platform layouts, unique boss AI, sprite animations, polished sound and real-device testing are not complete.
 
-This is an unofficial fan project, not affiliated with or endorsed by the Ben 10 rights holders. Use only owner-provided or appropriately permitted assets.
+## Build
+Open in Godot 4.3. Configure the Android SDK and export templates, then export the Android preset in `export_presets.cfg`.
+
+This is an unofficial fan-made concept, not affiliated with or endorsed by the Ben 10 rights holders. Use original, licensed or appropriately permitted assets only.
