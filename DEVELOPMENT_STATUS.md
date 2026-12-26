@@ -9,14 +9,17 @@
 - Simple enemy chase and contact-damage loop with player invulnerability frames.
 - Enemy and boss health bars, player health, score, stage/wave messaging.
 - Campaign progression, first-pass alien unlock progression and save/continue data.
-- Parallax-style background pass and future-stage visual treatment.
+- Data-driven visual themes and landmark silhouettes for all 17 stages.
+- First-pass original SVG pixel-style alien and enemy atlases wired into runtime rendering.
+- Procedural collision platforms per stage and timed hazard zones.
+- Boss combat state machine with telegraphed attacks, recovery windows and three health-based phases.
 - Full game design document with story, stage goals, roster roles and boss encounter targets.
 
 ## Still required before calling this a finished game
-- Original pixel-art sprite sheets for Ben, each alien, Gwen, Max, Kevin, enemies and bosses.
+- Replace the first-pass roster atlases with production-quality, character-accurate sprite sheets for Ben, each alien, Gwen, Max, Kevin, enemies and named bosses.
 - Frame-by-frame idle, run, jump, attack, transform, damage and defeat animations.
-- Authored platform layouts, collision, hazards, pickups, checkpoints and stage-specific gimmicks.
-- Distinct alien abilities and balanced combat values.
+- Hand-authored platform layouts, pickups, checkpoints and fully distinct stage-specific gimmicks (current layouts/hazards are procedural first passes).
+- Distinct projectile/movement/defense implementations for each alien ability and balanced combat values.
 - Unique boss AI, telegraphs, multiple phases and encounter-specific mechanics.
 - Character dialogue, story cutscenes and transitions.
 - Final music, sound effects and mix.
