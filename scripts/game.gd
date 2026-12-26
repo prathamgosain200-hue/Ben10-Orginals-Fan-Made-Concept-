@@ -40,6 +40,12 @@ var enemy_speed := 42.0
 var enemy_attack_clock := 0.0
 var enemy_attack_gap := 2.0
 var enemy_flash := 0.0
+var boss_phase := 0
+var boss_attack_state := "approach"
+var boss_telegraph_left := 0.0
+var boss_special_clock := 0.0
+var hazard_clock := 0.0
+var platforms: Array[StaticBody2D] = []
 var enemy_wave := 0
 var boss_active := false
 var transform_left := 0.0
@@ -88,6 +94,10 @@ func _process(delta: float) -> void:
         special_effect_left = maxf(0.0, special_effect_left - delta)
         invulnerable_left = maxf(0.0, invulnerable_left - delta)
         enemy_flash = maxf(0.0, enemy_flash - delta)
+        boss_telegraph_left = maxf(0.0, boss_telegraph_left - delta)
+        boss_special_clock += delta
+        hazard_clock += delta
+        _update_stage_hazards(delta)
         if alien_active:
             transform_left = maxf(0.0, transform_left - delta)
             if transform_left <= 0.0:
@@ -121,16 +131,55 @@ func _update_enemy(delta: float) -> void:
     if absf(distance) > 75.0:
         enemy_x += signf(distance) * enemy_speed * delta
     enemy_attack_clock += delta
-    if absf(distance) < (125.0 if boss_active else 95.0) and enemy_attack_clock >= enemy_attack_gap:
+    if boss_active:
+        _update_boss_pattern(delta, distance)
+    elif absf(distance) < 95.0 and enemy_attack_clock >= enemy_attack_gap:
         enemy_attack_clock = 0.0
-        if invulnerable_left <= 0.0:
-            player_hp -= 1
-            invulnerable_left = 0.9
-            message = "HIT! WATCH YOUR HEALTH"
-            if player_hp <= 0:
-                player_hp = 0
-                mode = "game_over"
-                message = "BEN DOWN — PRESS ENTER TO RESTART"
+        _damage_player(1, "ENEMY HIT")
+
+func _damage_player(amount: int, label: String) -> void:
+    if invulnerable_left > 0.0 or mode != "game": return
+    player_hp = maxi(0, player_hp - amount)
+    invulnerable_left = 0.9
+    message = label + " — WATCH YOUR HEALTH"
+    if player_hp <= 0:
+        mode = "game_over"
+        message = "BEN DOWN — PRESS ENTER TO RESTART"
+
+func _update_boss_pattern(delta: float, distance: float) -> void:
+    # Bosses telegraph heavy attacks before committing, so players can dodge.
+    var hp_ratio := float(enemy_hp) / maxf(1.0, float(enemy_max_hp))
+    boss_phase = 2 if hp_ratio <= 0.30 else (1 if hp_ratio <= 0.65 else 0)
+    if boss_attack_state == "approach":
+        if absf(distance) < 270.0 and boss_special_clock >= maxf(1.0, 3.1 - boss_phase*0.55):
+            boss_attack_state = "telegraph"
+            boss_telegraph_left = 0.72 if boss_phase == 0 else 0.52
+            boss_special_clock = 0.0
+            message = "BOSS WINDING UP — DODGE!"
+        elif absf(distance) < 130.0 and enemy_attack_clock >= enemy_attack_gap:
+            enemy_attack_clock = 0.0
+            _damage_player(1, "BOSS MELEE")
+    elif boss_attack_state == "telegraph":
+        if boss_telegraph_left <= 0.0:
+            boss_attack_state = "strike"
+            var reach := 210.0 + boss_phase*65.0
+            if absf(distance) < reach:
+                _damage_player(2 if boss_phase == 2 else 1, "BOSS SPECIAL ATTACK")
+            else:
+                message = "BOSS ATTACK MISSED — COUNTER!"
+            boss_attack_state = "recover"
+            boss_special_clock = 0.0
+    elif boss_attack_state == "recover" and boss_special_clock >= (1.15 if boss_phase == 0 else 0.85):
+        boss_attack_state = "approach"
+        enemy_attack_clock = 0.0
+
+func _update_stage_hazards(delta: float) -> void:
+    if hazard_clock < 1.0: return
+    hazard_clock = 0.0
+    var cycle := int(level_time / 3.0) % 5
+    var hazard_x := 360.0 + float(cycle) * 440.0
+    if absf(player.position.x - hazard_x) < 42.0 and player.position.y > 400.0:
+        _damage_player(1, "STAGE HAZARD")
 
 func start_new_game() -> void:
     current_level = 0
@@ -172,6 +221,7 @@ func _start_level(index: int) -> void:
     level_time = 0.0
     enemy_wave = 0
     _spawn_wave()
+    _build_stage_platforms()
     mode = "game"
     message = "MISSION: " + LEVELS[current_level].to_upper()
 
@@ -192,6 +242,28 @@ func _spawn_wave() -> void:
         message = "BOSS: " + BOSSES[current_level].to_upper()
     enemy_x = minf(player.position.x + 470.0, WORLD_WIDTH - 100.0)
     enemy_attack_clock = 0.0
+    boss_attack_state = "approach"
+    boss_special_clock = 0.0
+    boss_telegraph_left = 0.0
+
+func _build_stage_platforms() -> void:
+    for old in platforms:
+        if is_instance_valid(old): old.queue_free()
+    platforms.clear()
+    var layout := LevelCatalog.get_level(current_level)
+    var accent := Color("#" + str(layout.accent))
+    for i in range(4):
+        var x := 310.0 + i*520.0
+        var y := 340.0 - float((i+current_level)%3)*38.0
+        var body := StaticBody2D.new()
+        body.position = Vector2(x,y)
+        var shape_node := CollisionShape2D.new()
+        var shape := RectangleShape2D.new()
+        shape.size = Vector2(150,18)
+        shape_node.shape = shape
+        body.add_child(shape_node)
+        add_child(body)
+        platforms.append(body)
 
 func player_attack() -> void:
     if mode != "game" or enemy_hp <= 0 or attack_cooldown > 0.0: return
@@ -335,6 +407,7 @@ func _draw() -> void:
         draw_set_transform(Vector2.ZERO)
         return
     _draw_enemy()
+    _draw_platforms()
     # Camera-following world art above; HUD and touch controls are screen-space.
     draw_set_transform(Vector2(player.position.x - 480.0, player.position.y - 270.0))
     _draw_hud()
@@ -406,11 +479,21 @@ func _draw_environment() -> void:
             var fx := float(180+i*330)
             draw_rect(Rect2(fx,120+(i%3)*38,105,4),Color("#47d7e7"))
             draw_rect(Rect2(fx+30,124+(i%3)*38,4,25),Color("#47d7e7"))
+func _draw_platforms() -> void:
+    var accent := Color("#" + str(LevelCatalog.get_level(current_level).accent))
+    for body in platforms:
+        if is_instance_valid(body):
+            var p := body.position
+            draw_rect(Rect2(p.x-75,p.y-9,150,18),accent.darkened(0.35))
+            draw_rect(Rect2(p.x-75,p.y-9,150,4),accent)
+
 func _draw_enemy() -> void:
     var frame := clampi(current_level, 0, 16)
     var scale_factor := 1.35 if boss_active else 1.0
     var target := Rect2(enemy_x-16.0*scale_factor, 356.0-8.0*scale_factor, 32.0*scale_factor, 64.0*scale_factor)
     draw_texture_rect_region(ENEMY_ATLAS, target, Rect2(frame*32.0,0,32,64), Color.WHITE if enemy_flash>0.0 else Color.WHITE, false)
+    if boss_active and boss_attack_state == "telegraph":
+        draw_arc(Vector2(enemy_x,382), 65.0 + boss_phase*18.0, 0.0, TAU, 32, Color("#ff665e"), 4.0)
     if special_effect_left > 0.0:
         draw_line(Vector2(player.position.x, 382), Vector2(enemy_x, 382), Color("#9cff5c"), 5.0)
         draw_circle(Vector2(enemy_x, 382), 13.0 + (0.28-special_effect_left)*28.0, Color(0.5,1.0,0.35,0.45))
@@ -431,6 +514,7 @@ func _draw_hud() -> void:
     _text("ACTIVE "+str(int(transform_left))+"s" if alien_active else ("READY" if recharge_left<=0 else "RECHARGE "+str(snappedf(recharge_left,0.1))+"s"),Vector2(470,88),12,Color("#a8e8a0"))
     _text(message,Vector2(25,112),12,Color("#ffe28a"))
     _text(("BOSS " if boss_active else "ENEMY ")+str(enemy_hp)+"/"+str(enemy_max_hp),Vector2(700,31),13)
+    if boss_active: _text("PHASE "+str(boss_phase+1)+"  "+boss_attack_state.to_upper(),Vector2(700,91),11,Color("#ff9c8c"))
     draw_rect(Rect2(700,40,220,13),Color("#29313b"))
     draw_rect(Rect2(700,40,220.0*float(enemy_hp)/maxf(1.0,float(enemy_max_hp)),13),Color("#ed5964") if boss_active else Color("#e49a50"))
     _text("WAVE "+str(mini(enemy_wave+1,4))+"/4",Vector2(700,75),12)
