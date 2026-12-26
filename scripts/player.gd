@@ -27,6 +27,7 @@ func _physics_process(delta: float) -> void:
     var speed_multiplier := 1.5 if alien_index == 3 else (0.78 if alien_index == 2 else 1.0)
     velocity.x = direction * SPEED * speed_multiplier
     if Input.is_action_just_pressed("attack"): game.player_attack()
+    if Input.is_action_just_pressed("special"): game.use_alien_ability()
     if Input.is_action_just_pressed("transform"): game.request_transform()
     if Input.is_action_just_pressed("select_alien"): game.select_next_alien()
     move_and_slide()
