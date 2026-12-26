@@ -4,7 +4,7 @@
 [ext_resource type="Script" path="res://scripts/player.gd" id="2"]
 
 [sub_resource type="RectangleShape2D" id="FloorShape"]
-size = Vector2(960, 40)
+size = Vector2(2400, 40)
 
 [sub_resource type="CapsuleShape2D" id="PlayerShape"]
 radius = 10.0
@@ -22,9 +22,13 @@ shape = SubResource("PlayerShape")
 
 [node name="Camera2D" type="Camera2D" parent="Player"]
 position_smoothing_enabled = true
+limit_left = 0
+limit_top = 0
+limit_right = 2400
+limit_bottom = 540
 
 [node name="Floor" type="StaticBody2D" parent="."]
-position = Vector2(480, 450)
+position = Vector2(1200, 450)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="Floor"]
 shape = SubResource("FloorShape")
