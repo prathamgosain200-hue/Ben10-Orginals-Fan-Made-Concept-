@@ -2,6 +2,7 @@ extends Node2D
 
 const AlienCatalog = preload("res://scripts/alien_catalog.gd")
 const LevelCatalog = preload("res://scripts/level_catalog.gd")
+const ENEMY_ATLAS: Texture2D = preload("res://assets/sprites/enemy_roster.svg")
 
 const SAVE_PATH := "user://ben10_originals_save.json"
 const LEVELS := [
@@ -406,19 +407,13 @@ func _draw_environment() -> void:
             draw_rect(Rect2(fx,120+(i%3)*38,105,4),Color("#47d7e7"))
             draw_rect(Rect2(fx+30,124+(i%3)*38,4,25),Color("#47d7e7"))
 func _draw_enemy() -> void:
-    var sx := enemy_x
-    var body := Color("#a94e52") if boss_active else Color("#d17b43")
-    if enemy_flash > 0.0: body = Color.WHITE
-    var scale := 1.55 if boss_active else 1.0
-    draw_rect(Rect2(sx-15*scale, 407-38*scale,30*scale,38*scale),body)
-    draw_rect(Rect2(sx-19*scale, 407-53*scale,38*scale,19*scale),body.lightened(0.16))
-    draw_rect(Rect2(sx-12*scale, 407-47*scale,6*scale,4*scale),Color("#fff2a1"))
-    draw_rect(Rect2(sx+6*scale, 407-47*scale,6*scale,4*scale),Color("#fff2a1"))
-    draw_rect(Rect2(sx-21*scale,407-3,14*scale,7),Color("#24202a"))
-    draw_rect(Rect2(sx+7*scale,407-3,14*scale,7),Color("#24202a"))
+    var frame := clampi(current_level, 0, 16)
+    var scale_factor := 1.35 if boss_active else 1.0
+    var target := Rect2(enemy_x-16.0*scale_factor, 356.0-8.0*scale_factor, 32.0*scale_factor, 64.0*scale_factor)
+    draw_texture_rect_region(ENEMY_ATLAS, target, Rect2(frame*32.0,0,32,64), Color.WHITE if enemy_flash>0.0 else Color.WHITE, false)
     if special_effect_left > 0.0:
-        draw_line(Vector2(player.position.x, 382), Vector2(sx, 382), Color("#9cff5c"), 5.0)
-        draw_circle(Vector2(sx, 382), 13.0 + (0.28-special_effect_left)*28.0, Color(0.5,1.0,0.35,0.45))
+        draw_line(Vector2(player.position.x, 382), Vector2(enemy_x, 382), Color("#9cff5c"), 5.0)
+        draw_circle(Vector2(enemy_x, 382), 13.0 + (0.28-special_effect_left)*28.0, Color(0.5,1.0,0.35,0.45))
 
 func _draw_hud() -> void:
     draw_rect(Rect2(12,10,936,112),Color(0.015,0.025,0.05,0.86))
